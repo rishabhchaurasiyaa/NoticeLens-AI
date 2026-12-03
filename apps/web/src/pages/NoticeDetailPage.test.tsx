@@ -39,6 +39,8 @@ describe("Phase 1.3B NoticeDetailPage", () => {
       expect(html).toContain("Demo Workspace — Curated sample notice record (not Gemini-extracted).");
       expect(html).toContain("Back to Discover");
       expect(html).toContain("Back to Dashboard");
+      expect(html).toContain("Ask About This Notice");
+      expect(html).toContain("Sample Demo Preview");
 
       for (const snippet of notice.extracted.evidenceSnippets) {
         const escapedSnippet = snippet.text

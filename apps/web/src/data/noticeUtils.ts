@@ -605,6 +605,80 @@ export function calculateDashboardStats(
   };
 }
 
+export const PROFILE_INTEREST_OPTIONS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly category: NoticeCategory;
+}[] = [
+  { id: "hackathons", label: "Hackathons", category: "hackathon" },
+  { id: "internships", label: "Internships", category: "internship" },
+  { id: "workshops", label: "Workshops", category: "workshop" },
+  { id: "scholarships", label: "Scholarships", category: "scholarship" },
+  { id: "competitions", label: "Competitions", category: "competition" },
+  { id: "academic", label: "Academic Circulars", category: "academic" },
+];
+
+export const PROFILE_STUDY_YEAR_OPTIONS: readonly {
+  readonly value: number;
+  readonly label: string;
+}[] = [
+  { value: 1, label: "Year 1 (First year)" },
+  { value: 2, label: "Year 2 (Second year)" },
+  { value: 3, label: "Year 3 (Third year)" },
+  { value: 4, label: "Year 4 (Final year)" },
+  { value: 5, label: "Year 5 (Postgraduate)" },
+];
+
+/**
+ * Normalizes session student profile fields without mutating external inputs.
+ */
+export function normalizeStudentProfile(profile: SampleStudentProfile): SampleStudentProfile {
+  const seen = new Set<string>();
+  const normalizedInterests: string[] = [];
+  for (const rawInterest of profile.interests) {
+    const clean = rawInterest.trim().toLowerCase();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      normalizedInterests.push(clean);
+    }
+  }
+
+  const parsedYear = Number.isInteger(profile.studyYear)
+    ? Math.min(6, Math.max(1, profile.studyYear))
+    : 1;
+
+  return {
+    displayName: profile.displayName.trim(),
+    major: profile.major.trim(),
+    studyYear: parsedYear,
+    interests: normalizedInterests,
+  };
+}
+
+/**
+ * Returns a toggled SampleStudentProfile for a given campus opportunity interest chip.
+ */
+export function toggleProfileInterest(
+  profile: SampleStudentProfile,
+  interestId: string,
+): SampleStudentProfile {
+  const target = interestId.trim().toLowerCase();
+  if (!target) {
+    return profile;
+  }
+
+  const currentNormalized = normalizeStudentProfile(profile);
+  const exists = currentNormalized.interests.includes(target);
+  const nextInterests = exists
+    ? currentNormalized.interests.filter((item) => item !== target)
+    : [...currentNormalized.interests, target];
+
+  return {
+    ...currentNormalized,
+    interests: nextInterests,
+  };
+}
+
 function isExcludedByStudyYear(
   eligibilityText: string,
   studyYear: number | undefined,

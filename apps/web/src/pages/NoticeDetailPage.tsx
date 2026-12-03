@@ -7,6 +7,7 @@ import {
   EvidenceSection,
   NoticeDetailHeader,
   NoticeOverview,
+  NoticeQaPanel,
   RequiredActionsSection,
   UncertaintySection,
 } from "../components/notice-detail";
@@ -245,6 +246,8 @@ export function NoticeDetailPage({
           />
 
           <UncertaintySection uncertainties={notice.extracted.uncertainties} />
+
+          <NoticeQaPanel key={notice.noticeId} notice={notice} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">

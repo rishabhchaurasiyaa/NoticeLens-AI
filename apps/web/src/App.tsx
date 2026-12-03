@@ -3,18 +3,20 @@ import type { SavedActionStatus } from "@noticelens/shared";
 import { checkBackendConnectivity } from "./api/client";
 import { AppShell, type AppRouteId } from "./components/layout/AppShell";
 import {
+  SAMPLE_STUDENT_PROFILE,
   countSavedNotices,
   getDefaultSavedNoticeIds,
   getSampleNotices,
   toggleDeadlineCompletionSet,
   updateSavedActionStatusMap,
+  type SampleStudentProfile,
 } from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { DiagnosticsPage, type ConnectivityViewState } from "./pages/DiagnosticsPage";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { NoticeDetailPage } from "./pages/NoticeDetailPage";
-import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { SavedNoticesPage } from "./pages/SavedNoticesPage";
 import { UploadPage } from "./pages/UploadPage";
 
@@ -23,12 +25,14 @@ export type DetailOriginRoute =
   | "discover"
   | "saved"
   | "deadlines"
-  | "upload";
+  | "upload"
+  | "profile";
 
 const DETAIL_ORIGIN_LABELS: Readonly<Partial<Record<DetailOriginRoute, string>>> = {
   saved: "Back to Saved",
   deadlines: "Back to Deadlines",
   upload: "Back to Upload",
+  profile: "Back to Profile",
 };
 
 export interface AppProps {
@@ -38,6 +42,7 @@ export interface AppProps {
   initialSavedIds?: ReadonlySet<string>;
   initialSavedActionStatusById?: Readonly<Record<string, SavedActionStatus>>;
   initialCompletedDeadlineIds?: ReadonlySet<string>;
+  initialProfile?: SampleStudentProfile;
   referenceDate?: string;
 }
 
@@ -48,6 +53,7 @@ export function App({
   initialSavedIds,
   initialSavedActionStatusById,
   initialCompletedDeadlineIds,
+  initialProfile,
   referenceDate,
 }: AppProps) {
   const [activeRoute, setActiveRoute] = useState<AppRouteId>(initialRoute);
@@ -68,6 +74,9 @@ export function App({
   >(() => (initialSavedActionStatusById ? { ...initialSavedActionStatusById } : {}));
   const [completedDeadlineIds, setCompletedDeadlineIds] = useState<Set<string>>(() =>
     initialCompletedDeadlineIds ? new Set(initialCompletedDeadlineIds) : new Set<string>(),
+  );
+  const [studentProfile, setStudentProfile] = useState<SampleStudentProfile>(
+    () => initialProfile ?? SAMPLE_STUDENT_PROFILE,
   );
   const savedCount = useMemo(
     () => countSavedNotices(sampleNotices, savedIds),
@@ -172,6 +181,7 @@ export function App({
           savedIds={savedIds}
           onToggleSave={toggleSave}
           completedDeadlineIds={completedDeadlineIds}
+          studentProfile={studentProfile}
           onNavigate={setActiveRoute}
           onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "dashboard")}
           referenceDate={referenceDate}
@@ -232,6 +242,21 @@ export function App({
         />
       )}
 
+      {activeRoute === "profile" && (
+        <ProfilePage
+          profile={studentProfile}
+          notices={sampleNotices}
+          savedIds={savedIds}
+          onUpdateProfile={setStudentProfile}
+          onResetProfile={() => setStudentProfile(SAMPLE_STUDENT_PROFILE)}
+          onToggleSave={toggleSave}
+          onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "profile")}
+          onReturnDashboard={() => setActiveRoute("dashboard")}
+          onNavigateToDiscover={() => setActiveRoute("discover")}
+          referenceDate={referenceDate}
+        />
+      )}
+
       {activeRoute === "notice_detail" && (
         <NoticeDetailPage
           noticeId={selectedNoticeId}
@@ -260,21 +285,6 @@ export function App({
           onRetryExternal={retryConnectivity}
         />
       )}
-
-      {activeRoute !== "dashboard" &&
-        activeRoute !== "discover" &&
-        activeRoute !== "saved" &&
-        activeRoute !== "deadlines" &&
-        activeRoute !== "upload" &&
-        activeRoute !== "notice_detail" &&
-        activeRoute !== "diagnostics" && (
-          <PlaceholderSectionPage
-            route={activeRoute}
-            apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
-            savedCount={savedCount}
-            onReturnDashboard={() => setActiveRoute("dashboard")}
-          />
-        )}
     </AppShell>
   );
 }

@@ -44,6 +44,7 @@ import {
   querySampleNotices,
   selectRecommendedNotices,
   selectUpcomingDeadlines,
+  type SampleStudentProfile,
 } from "../data";
 
 export type DashboardPreviewState = "normal" | "loading" | "empty" | "error";
@@ -54,6 +55,7 @@ export interface DashboardPageProps {
   savedIds: ReadonlySet<string>;
   onToggleSave: (noticeId: string) => void;
   completedDeadlineIds?: ReadonlySet<string>;
+  studentProfile?: SampleStudentProfile | null;
   onNavigate: (route: AppRouteId) => void;
   onSelectNotice?: (noticeId: string) => void;
   initialPreviewState?: DashboardPreviewState;
@@ -66,6 +68,7 @@ export function DashboardPage({
   savedIds,
   onToggleSave,
   completedDeadlineIds,
+  studentProfile,
   onNavigate,
   onSelectNotice,
   initialPreviewState = "normal",
@@ -74,6 +77,8 @@ export function DashboardPage({
   const [selectedCategory, setSelectedCategory] = useState<"all" | NoticeCategory>("all");
   const [previewState, setPreviewState] = useState<DashboardPreviewState>(initialPreviewState);
   const [showSampleProfile, setShowSampleProfile] = useState(true);
+
+  const effectiveProfile = studentProfile ?? SAMPLE_STUDENT_PROFILE;
 
   const sampleNotices = useMemo(() => getSampleNotices(referenceDate), [referenceDate]);
   const activeNotices = useMemo(
@@ -112,10 +117,10 @@ export function DashboardPage({
     () =>
       selectRecommendedNotices(
         activeNotices,
-        showSampleProfile ? SAMPLE_STUDENT_PROFILE : null,
+        showSampleProfile ? effectiveProfile : null,
         referenceDate,
       ),
-    [activeNotices, showSampleProfile, referenceDate],
+    [activeNotices, showSampleProfile, effectiveProfile, referenceDate],
   );
 
   const resetFilters = () => {
@@ -548,14 +553,23 @@ export function DashboardPage({
             description="Optional explainable matching based strictly on stated profile interests and notice eligibility."
             badge={<Badge tone="lemon">Sample Profile Match</Badge>}
             action={
-              <Button
-                variant="outlineDark"
-                size="sm"
-                leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => setShowSampleProfile((prev) => !prev)}
-              >
-                {showSampleProfile ? "Hide sample profile" : "Preview sample profile"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outlineDark"
+                  size="sm"
+                  onClick={() => onNavigate("profile")}
+                >
+                  Edit Preferences
+                </Button>
+                <Button
+                  variant="outlineDark"
+                  size="sm"
+                  leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => setShowSampleProfile((prev) => !prev)}
+                >
+                  {showSampleProfile ? "Hide sample profile" : "Preview sample profile"}
+                </Button>
+              </div>
             }
           />
 
@@ -564,33 +578,47 @@ export function DashboardPage({
               title={
                 previewState === "empty"
                   ? "No sample recommendations"
-                  : "No profile preferences active"
+                  : !showSampleProfile
+                    ? "No profile preferences active"
+                    : "No matching recommendations"
               }
               description={
                 previewState === "empty"
                   ? "Restore Sample Data to preview explainable opportunity matching against sample notices."
-                  : "Personalization is optional and transparent. Enable sample profile preferences or configure your course and interests in P1 to see match reasons."
+                  : !showSampleProfile
+                    ? "Personalization is optional and transparent. Enable sample profile preferences or configure your course and interests in Profile to see match reasons."
+                    : "Update your profile interests, major, or study year to see matching campus notices."
               }
               action={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setPreviewState("normal");
-                    setShowSampleProfile(true);
-                  }}
-                >
-                  {previewState === "empty" ? "Restore Sample View" : "Enable Sample Profile Preview"}
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setPreviewState("normal");
+                      setShowSampleProfile(true);
+                    }}
+                  >
+                    {previewState === "empty" ? "Restore Sample View" : "Enable Sample Profile Preview"}
+                  </Button>
+                  {previewState !== "empty" && (
+                    <Button variant="outline" size="sm" onClick={() => onNavigate("profile")}>
+                      Open Profile Preferences
+                    </Button>
+                  )}
+                </div>
               }
             />
           ) : (
             <div className="space-y-4">
               <div className="rounded-lg border border-glacier/35 bg-navy-ocean px-4 py-2.5 text-xs text-ice">
-                <span className="font-semibold text-glacier">Sample profile context:</span>{" "}
-                {SAMPLE_STUDENT_PROFILE.major} · Year {SAMPLE_STUDENT_PROFILE.studyYear} · Interests:{" "}
+                <span className="font-semibold text-glacier">Session profile context:</span>{" "}
+                {effectiveProfile.major.trim() || "No major set"} · Year {effectiveProfile.studyYear}{" "}
+                · Interests:{" "}
                 <span className="font-semibold text-pure-white">
-                  {SAMPLE_STUDENT_PROFILE.interests.join(", ")}
+                  {effectiveProfile.interests.length > 0
+                    ? effectiveProfile.interests.join(", ")
+                    : "None selected"}
                 </span>
               </div>
 
