@@ -16,12 +16,19 @@ import { DiscoverPage } from "./pages/DiscoverPage";
 import { NoticeDetailPage } from "./pages/NoticeDetailPage";
 import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
 import { SavedNoticesPage } from "./pages/SavedNoticesPage";
+import { UploadPage } from "./pages/UploadPage";
 
-export type DetailOriginRoute = "dashboard" | "discover" | "saved" | "deadlines";
+export type DetailOriginRoute =
+  | "dashboard"
+  | "discover"
+  | "saved"
+  | "deadlines"
+  | "upload";
 
 const DETAIL_ORIGIN_LABELS: Readonly<Partial<Record<DetailOriginRoute, string>>> = {
   saved: "Back to Saved",
   deadlines: "Back to Deadlines",
+  upload: "Back to Upload",
 };
 
 export interface AppProps {
@@ -217,6 +224,14 @@ export function App({
         />
       )}
 
+      {activeRoute === "upload" && (
+        <UploadPage
+          apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
+          onSelectSampleNotice={(noticeId) => openNoticeDetail(noticeId, "upload")}
+          onNavigateToDiscover={() => setActiveRoute("discover")}
+        />
+      )}
+
       {activeRoute === "notice_detail" && (
         <NoticeDetailPage
           noticeId={selectedNoticeId}
@@ -250,6 +265,7 @@ export function App({
         activeRoute !== "discover" &&
         activeRoute !== "saved" &&
         activeRoute !== "deadlines" &&
+        activeRoute !== "upload" &&
         activeRoute !== "notice_detail" &&
         activeRoute !== "diagnostics" && (
           <PlaceholderSectionPage

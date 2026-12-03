@@ -8,6 +8,8 @@ export const ALLOWED_MIME_TYPES = [
   "image/jpeg",
 ] as const;
 
+export const DEFAULT_MAX_UPLOAD_BYTES = 10_485_760 as const;
+
 export const NOTICE_VISIBILITIES = ["private", "public_demo"] as const;
 export const NOTICE_STATUSES = ["uploaded", "processing", "ready", "failed"] as const;
 export const SAVED_ACTION_STATUSES = ["not_started", "in_progress", "completed"] as const;
