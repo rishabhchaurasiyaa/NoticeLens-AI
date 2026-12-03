@@ -1,5 +1,7 @@
 import {
   DeadlineRecordSchema,
+  SavedActionStatusSchema,
+  SavedNoticeSchema,
   classifyDeadlineBucket,
   diffCalendarDays,
   parseNoticeDate,
@@ -7,8 +9,11 @@ import {
   type DeadlineBucket,
   type DeadlineDisplayState,
   type DeadlineRecord,
+  type DeadlineStatus,
   type NoticeCategory,
   type NoticeMode,
+  type SavedActionStatus,
+  type SavedNotice,
 } from "@noticelens/shared";
 import {
   SAMPLE_DEMO_USER_ID,
@@ -34,6 +39,21 @@ export const NOTICE_MODE_LABELS: Record<NoticeMode, string> = {
   unknown: "Mode unspecified",
 };
 
+export const SAVED_ACTION_STATUS_OPTIONS: readonly {
+  readonly value: SavedActionStatus;
+  readonly label: string;
+}[] = [
+  { value: "not_started", label: "Not started" },
+  { value: "in_progress", label: "In progress" },
+  { value: "completed", label: "Completed" },
+];
+
+export const SAVED_ACTION_STATUS_LABELS: Record<SavedActionStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  completed: "Completed",
+};
+
 export interface SampleDeadlineView {
   readonly record: DeadlineRecord;
   readonly noticeTitle: string;
@@ -41,6 +61,35 @@ export interface SampleDeadlineView {
   readonly category: NoticeCategory;
   readonly displayState: DeadlineDisplayState;
   readonly bucket: DeadlineBucket;
+}
+
+export interface GroupedDeadlines {
+  readonly dueSoon: readonly SampleDeadlineView[];
+  readonly upcoming: readonly SampleDeadlineView[];
+  readonly past: readonly SampleDeadlineView[];
+  readonly undated: readonly SampleDeadlineView[];
+  readonly completed: readonly SampleDeadlineView[];
+}
+
+export interface DeadlineMetadataDisplay {
+  readonly dateText: string;
+  readonly precisionText: string;
+  readonly timezoneText: string;
+  readonly relativeText: string;
+}
+
+export interface SampleSavedNoticeView {
+  readonly record: SavedNotice;
+  readonly notice: SampleNoticeItem;
+  readonly deadline: SampleDeadlineView;
+  readonly actionStatus: SavedActionStatus;
+}
+
+export interface SavedActionStatusCounts {
+  readonly total: number;
+  readonly notStarted: number;
+  readonly inProgress: number;
+  readonly completed: number;
 }
 
 export interface DashboardStats {
@@ -61,6 +110,7 @@ export interface NoticeQueryOptions {
 export interface SelectDeadlinesOptions {
   readonly includeUndated?: boolean;
   readonly includePast?: boolean;
+  readonly completedDeadlineIds?: ReadonlySet<string>;
 }
 
 export interface RecommendedNoticeMatch {
@@ -197,11 +247,204 @@ export function querySampleNotices(
 }
 
 /**
+ * Returns the canonical demo deadline ID for a notice record.
+ */
+export function getSampleDeadlineId(noticeId: string): string {
+  return `sample_ddl_${noticeId}`;
+}
+
+/**
+ * Validates and resolves a notice's saved action status, defaulting safely to `"not_started"`.
+ */
+export function resolveSavedActionStatus(
+  noticeId: string,
+  actionStatusById?: Readonly<Record<string, unknown>>,
+): SavedActionStatus {
+  const rawStatus = actionStatusById?.[noticeId];
+  const parsed = SavedActionStatusSchema.safeParse(rawStatus);
+  return parsed.success ? parsed.data : "not_started";
+}
+
+/**
+ * Produces a new session action-status map when updating a saved notice status with valid inputs.
+ */
+export function updateSavedActionStatusMap(
+  currentMap: Readonly<Record<string, SavedActionStatus>>,
+  noticeId: string,
+  nextStatus: SavedActionStatus,
+): Record<string, SavedActionStatus> {
+  const normalizedId = noticeId.trim();
+  const parsed = SavedActionStatusSchema.safeParse(nextStatus);
+  if (!normalizedId || !parsed.success) {
+    return { ...currentMap };
+  }
+  return {
+    ...currentMap,
+    [normalizedId]: parsed.data,
+  };
+}
+
+/**
+ * Returns a toggled Set of completed deadline IDs for session tracking.
+ */
+export function toggleDeadlineCompletionSet(
+  currentIds: ReadonlySet<string>,
+  deadlineId: string,
+): Set<string> {
+  const normalizedId = deadlineId.trim();
+  const next = new Set(currentIds);
+  if (!normalizedId) {
+    return next;
+  }
+  if (next.has(normalizedId)) {
+    next.delete(normalizedId);
+  } else {
+    next.add(normalizedId);
+  }
+  return next;
+}
+
+/**
+ * Builds schema-validated SavedNotice view entries synchronized with central savedIds, action statuses, and deadlines.
+ */
+export function buildSavedNoticeViews(
+  notices: readonly SampleNoticeItem[],
+  savedIds: ReadonlySet<string>,
+  actionStatusById?: Readonly<Record<string, unknown>>,
+  referenceDate?: string,
+  completedDeadlineIds?: ReadonlySet<string>,
+): SampleSavedNoticeView[] {
+  const validReferenceDate = resolveReferenceIsoDate(referenceDate);
+  const savedAt = `${validReferenceDate}T09:00:00Z`;
+  const deadlinesByNoticeId = new Map(
+    buildNoticeDeadlines(notices, validReferenceDate, completedDeadlineIds).map((item) => [
+      item.record.noticeId,
+      item,
+    ]),
+  );
+
+  const views: SampleSavedNoticeView[] = [];
+  for (const notice of notices) {
+    if (!savedIds.has(notice.noticeId)) {
+      continue;
+    }
+    const deadline = deadlinesByNoticeId.get(notice.noticeId);
+    if (!deadline) {
+      continue;
+    }
+    const actionStatus = resolveSavedActionStatus(notice.noticeId, actionStatusById);
+    const record = SavedNoticeSchema.parse({
+      userId: SAMPLE_DEMO_USER_ID,
+      noticeId: notice.noticeId,
+      savedAt,
+      actionStatus,
+    });
+    views.push({
+      record,
+      notice,
+      deadline,
+      actionStatus,
+    });
+  }
+  return views;
+}
+
+/**
+ * Summarizes saved opportunities by session action status.
+ */
+export function summarizeSavedActionStatuses(
+  entries: readonly SampleSavedNoticeView[],
+): SavedActionStatusCounts {
+  let notStarted = 0;
+  let inProgress = 0;
+  let completed = 0;
+
+  for (const entry of entries) {
+    if (entry.actionStatus === "completed") {
+      completed += 1;
+    } else if (entry.actionStatus === "in_progress") {
+      inProgress += 1;
+    } else {
+      notStarted += 1;
+    }
+  }
+
+  return {
+    total: entries.length,
+    notStarted,
+    inProgress,
+    completed,
+  };
+}
+
+/**
+ * Formats deadline date, precision, timezone, and calendar offset without calling `new Date()` on date-only strings.
+ */
+export function formatDeadlineMetadata(
+  record: Pick<DeadlineRecord, "date" | "datePrecision" | "timezone">,
+  referenceDate?: string,
+): DeadlineMetadataDisplay {
+  const validReferenceDate = resolveReferenceIsoDate(referenceDate);
+  const parsed = parseNoticeDate(record.date);
+
+  if (!parsed) {
+    return {
+      dateText: "Not specified in notice",
+      precisionText: "Date precision: Unknown",
+      timezoneText: "Timezone not specified",
+      relativeText: "Date not specified",
+    };
+  }
+
+  const deltaDays = diffCalendarDays(parsed.dateOnly, validReferenceDate);
+  const relativeText =
+    deltaDays === 0
+      ? "Due today"
+      : deltaDays === 1
+        ? "Due tomorrow"
+        : deltaDays > 1
+          ? `In ${deltaDays} days`
+          : deltaDays === -1
+            ? "1 day overdue"
+            : `${Math.abs(deltaDays)} days overdue`;
+
+  if (parsed.precision === "day") {
+    return {
+      dateText: formatDisplayDate(parsed.raw),
+      precisionText: "Date only (day precision)",
+      timezoneText: record.timezone ? `Timezone: ${record.timezone}` : "No time/timezone specified",
+      relativeText,
+    };
+  }
+
+  const timeMatch = /T(\d{2}:\d{2})/.exec(parsed.raw);
+  const formattedTime = timeMatch?.[1] ?? "";
+  const dateText = formattedTime
+    ? `${formatDisplayDate(parsed.dateOnly)} · ${formattedTime}`
+    : formatDisplayDate(parsed.dateOnly);
+  const resolvedTz = parsed.timezone ?? record.timezone;
+  const timezoneText =
+    resolvedTz === "Z"
+      ? "Timezone: UTC (Z)"
+      : resolvedTz
+        ? `Timezone: ${resolvedTz}`
+        : "Timezone not specified";
+
+  return {
+    dateText,
+    precisionText: "Exact date & time",
+    timezoneText,
+    relativeText,
+  };
+}
+
+/**
  * Derives schema-validated DeadlineRecord entries and dynamic display states for sample notices.
  */
 export function buildNoticeDeadlines(
   notices: readonly SampleNoticeItem[],
   referenceDate?: string,
+  completedDeadlineIds?: ReadonlySet<string>,
 ): SampleDeadlineView[] {
   const validReferenceDate = resolveReferenceIsoDate(referenceDate);
   const createdAt = `${validReferenceDate}T08:00:00Z`;
@@ -209,16 +452,18 @@ export function buildNoticeDeadlines(
   const items: SampleDeadlineView[] = notices.map((notice) => {
     const rawDeadline = notice.extracted.registrationDeadline;
     const parsed = parseNoticeDate(rawDeadline);
+    const deadlineId = getSampleDeadlineId(notice.noticeId);
+    const status: DeadlineStatus = completedDeadlineIds?.has(deadlineId) ? "completed" : "active";
 
     const record = DeadlineRecordSchema.parse({
-      deadlineId: `sample_ddl_${notice.noticeId}`,
+      deadlineId,
       userId: SAMPLE_DEMO_USER_ID,
       noticeId: notice.noticeId,
       label: parsed ? "Registration deadline" : "Date not specified",
       date: parsed ? parsed.raw : null,
       datePrecision: parsed ? parsed.precision : "unknown",
       timezone: parsed ? parsed.timezone : null,
-      status: "active",
+      status,
       createdAt,
     });
 
@@ -246,6 +491,41 @@ export function buildNoticeDeadlines(
 }
 
 /**
+ * Groups sorted deadlines into Due soon (0-7d), Upcoming (>7d), Past (<0d), Undated (null), and Completed.
+ */
+export function groupDeadlinesByDisplayState(
+  deadlines: readonly SampleDeadlineView[],
+): GroupedDeadlines {
+  const dueSoon: SampleDeadlineView[] = [];
+  const upcoming: SampleDeadlineView[] = [];
+  const past: SampleDeadlineView[] = [];
+  const undated: SampleDeadlineView[] = [];
+  const completed: SampleDeadlineView[] = [];
+
+  for (const item of deadlines) {
+    if (item.displayState === "completed") {
+      completed.push(item);
+    } else if (item.displayState === "due_soon") {
+      dueSoon.push(item);
+    } else if (item.displayState === "upcoming") {
+      upcoming.push(item);
+    } else if (item.displayState === "past") {
+      past.push(item);
+    } else {
+      undated.push(item);
+    }
+  }
+
+  return {
+    dueSoon,
+    upcoming,
+    past,
+    undated,
+    completed,
+  };
+}
+
+/**
  * Selects sorted deadlines for the Upcoming Deadlines tracker, excluding past deadlines by default.
  */
 export function selectUpcomingDeadlines(
@@ -253,8 +533,8 @@ export function selectUpcomingDeadlines(
   referenceDate?: string,
   options: SelectDeadlinesOptions = {},
 ): SampleDeadlineView[] {
-  const { includeUndated = false, includePast = false } = options;
-  const allDeadlines = buildNoticeDeadlines(notices, referenceDate);
+  const { includeUndated = false, includePast = false, completedDeadlineIds } = options;
+  const allDeadlines = buildNoticeDeadlines(notices, referenceDate, completedDeadlineIds);
 
   return allDeadlines.filter((item) => {
     if (item.displayState === "completed") {
@@ -293,8 +573,9 @@ export function calculateDashboardStats(
   notices: readonly SampleNoticeItem[],
   savedIds: ReadonlySet<string>,
   referenceDate?: string,
+  completedDeadlineIds?: ReadonlySet<string>,
 ): DashboardStats {
-  const deadlines = buildNoticeDeadlines(notices, referenceDate);
+  const deadlines = buildNoticeDeadlines(notices, referenceDate, completedDeadlineIds);
   let dueSoonDeadlines = 0;
   let upcomingDeadlines = 0;
   let pastDeadlines = 0;

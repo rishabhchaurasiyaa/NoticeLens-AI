@@ -41,6 +41,7 @@ export interface DiscoverPageProps {
   onSearchChange?: (value: string) => void;
   onClearSearch?: () => void;
   savedIds?: ReadonlySet<string>;
+  completedDeadlineIds?: ReadonlySet<string>;
   onToggleSave?: (noticeId: string) => void;
   onSelectNotice?: (noticeId: string) => void;
   initialSearchQuery?: string;
@@ -64,6 +65,7 @@ export function DiscoverPage({
   onSearchChange,
   onClearSearch,
   savedIds,
+  completedDeadlineIds,
   onToggleSave,
   onSelectNotice,
   initialSearchQuery = "",
@@ -122,11 +124,11 @@ export function DiscoverPage({
 
   const deadlineStateByNoticeId = useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildNoticeDeadlines>[number]>();
-    for (const item of buildNoticeDeadlines(sampleNotices, referenceDate)) {
+    for (const item of buildNoticeDeadlines(sampleNotices, referenceDate, completedDeadlineIds)) {
       map.set(item.record.noticeId, item);
     }
     return map;
-  }, [sampleNotices, referenceDate]);
+  }, [sampleNotices, referenceDate, completedDeadlineIds]);
 
   const savedCount = useMemo(
     () => countSavedNotices(sampleNotices, effectiveSavedIds),

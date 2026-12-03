@@ -1,49 +1,107 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SavedActionStatus } from "@noticelens/shared";
 import { checkBackendConnectivity } from "./api/client";
 import { AppShell, type AppRouteId } from "./components/layout/AppShell";
-import { countSavedNotices, getDefaultSavedNoticeIds, getSampleNotices } from "./data";
+import {
+  countSavedNotices,
+  getDefaultSavedNoticeIds,
+  getSampleNotices,
+  toggleDeadlineCompletionSet,
+  updateSavedActionStatusMap,
+} from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DeadlinesPage } from "./pages/DeadlinesPage";
 import { DiagnosticsPage, type ConnectivityViewState } from "./pages/DiagnosticsPage";
 import { DiscoverPage } from "./pages/DiscoverPage";
 import { NoticeDetailPage } from "./pages/NoticeDetailPage";
 import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
+import { SavedNoticesPage } from "./pages/SavedNoticesPage";
+
+export type DetailOriginRoute = "dashboard" | "discover" | "saved" | "deadlines";
+
+const DETAIL_ORIGIN_LABELS: Readonly<Partial<Record<DetailOriginRoute, string>>> = {
+  saved: "Back to Saved",
+  deadlines: "Back to Deadlines",
+};
 
 export interface AppProps {
   initialRoute?: AppRouteId;
   initialSelectedNoticeId?: string | null;
+  initialDetailReturnRoute?: DetailOriginRoute;
+  initialSavedIds?: ReadonlySet<string>;
+  initialSavedActionStatusById?: Readonly<Record<string, SavedActionStatus>>;
+  initialCompletedDeadlineIds?: ReadonlySet<string>;
+  referenceDate?: string;
 }
 
-export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null }: AppProps) {
+export function App({
+  initialRoute = "dashboard",
+  initialSelectedNoticeId = null,
+  initialDetailReturnRoute = "discover",
+  initialSavedIds,
+  initialSavedActionStatusById,
+  initialCompletedDeadlineIds,
+  referenceDate,
+}: AppProps) {
   const [activeRoute, setActiveRoute] = useState<AppRouteId>(initialRoute);
   const [selectedNoticeId, setSelectedNoticeId] = useState<string | null>(initialSelectedNoticeId);
+  const [detailReturnRoute, setDetailReturnRoute] = useState<DetailOriginRoute>(
+    initialDetailReturnRoute,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [connectivity, setConnectivity] = useState<ConnectivityViewState>({ status: "loading" });
   const [connectivityAttempt, setConnectivityAttempt] = useState(0);
 
-  const sampleNotices = useMemo(() => getSampleNotices(), []);
+  const sampleNotices = useMemo(() => getSampleNotices(referenceDate), [referenceDate]);
   const [savedIds, setSavedIds] = useState<Set<string>>(() =>
-    getDefaultSavedNoticeIds(sampleNotices),
+    initialSavedIds ? new Set(initialSavedIds) : getDefaultSavedNoticeIds(sampleNotices),
+  );
+  const [savedActionStatusById, setSavedActionStatusById] = useState<
+    Record<string, SavedActionStatus>
+  >(() => (initialSavedActionStatusById ? { ...initialSavedActionStatusById } : {}));
+  const [completedDeadlineIds, setCompletedDeadlineIds] = useState<Set<string>>(() =>
+    initialCompletedDeadlineIds ? new Set(initialCompletedDeadlineIds) : new Set<string>(),
   );
   const savedCount = useMemo(
     () => countSavedNotices(sampleNotices, savedIds),
     [sampleNotices, savedIds],
   );
 
-  const openNoticeDetail = useCallback((noticeId: string) => {
+  const openNoticeDetail = useCallback((noticeId: string, origin?: DetailOriginRoute) => {
+    if (origin) {
+      setDetailReturnRoute(origin);
+    }
     setSelectedNoticeId(noticeId);
     setActiveRoute("notice_detail");
   }, []);
 
   const toggleSave = useCallback((noticeId: string) => {
+    const normalizedId = noticeId.trim();
+    if (!normalizedId) {
+      return;
+    }
     setSavedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(noticeId)) {
-        next.delete(noticeId);
+      if (next.has(normalizedId)) {
+        next.delete(normalizedId);
       } else {
-        next.add(noticeId);
+        next.add(normalizedId);
       }
       return next;
     });
+  }, []);
+
+  const updateSavedActionStatus = useCallback(
+    (noticeId: string, actionStatus: SavedActionStatus) => {
+      setSavedActionStatusById((prev) =>
+        updateSavedActionStatusMap(prev, noticeId, actionStatus),
+      );
+    },
+    [],
+  );
+
+  const toggleDeadlineCompleted = useCallback((deadlineId: string) => {
+    setCompletedDeadlineIds((prev) => toggleDeadlineCompletionSet(prev, deadlineId));
   }, []);
 
   const retryConnectivity = useCallback(() => {
@@ -106,8 +164,10 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
           onClearSearch={() => setSearchQuery("")}
           savedIds={savedIds}
           onToggleSave={toggleSave}
+          completedDeadlineIds={completedDeadlineIds}
           onNavigate={setActiveRoute}
-          onSelectNotice={openNoticeDetail}
+          onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "dashboard")}
+          referenceDate={referenceDate}
         />
       )}
 
@@ -117,8 +177,43 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
           onSearchChange={setSearchQuery}
           onClearSearch={() => setSearchQuery("")}
           savedIds={savedIds}
+          completedDeadlineIds={completedDeadlineIds}
           onToggleSave={toggleSave}
-          onSelectNotice={openNoticeDetail}
+          onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "discover")}
+          referenceDate={referenceDate}
+        />
+      )}
+
+      {activeRoute === "saved" && (
+        <SavedNoticesPage
+          notices={sampleNotices}
+          savedIds={savedIds}
+          actionStatusById={savedActionStatusById}
+          completedDeadlineIds={completedDeadlineIds}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClearSearch={() => setSearchQuery("")}
+          onToggleSave={toggleSave}
+          onUpdateActionStatus={updateSavedActionStatus}
+          onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "saved")}
+          onNavigateToDiscover={() => setActiveRoute("discover")}
+          referenceDate={referenceDate}
+        />
+      )}
+
+      {activeRoute === "deadlines" && (
+        <DeadlinesPage
+          notices={sampleNotices}
+          savedIds={savedIds}
+          completedDeadlineIds={completedDeadlineIds}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClearSearch={() => setSearchQuery("")}
+          onToggleSave={toggleSave}
+          onToggleDeadlineComplete={toggleDeadlineCompleted}
+          onSelectNotice={(noticeId) => openNoticeDetail(noticeId, "deadlines")}
+          onNavigateToDiscover={() => setActiveRoute("discover")}
+          referenceDate={referenceDate}
         />
       )}
 
@@ -127,9 +222,20 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
           noticeId={selectedNoticeId}
           notices={sampleNotices}
           savedIds={savedIds}
+          actionStatusById={savedActionStatusById}
+          completedDeadlineIds={completedDeadlineIds}
           onToggleSave={toggleSave}
+          onUpdateActionStatus={updateSavedActionStatus}
+          onToggleDeadlineComplete={toggleDeadlineCompleted}
+          returnRouteLabel={DETAIL_ORIGIN_LABELS[detailReturnRoute]}
+          onBackToOrigin={
+            DETAIL_ORIGIN_LABELS[detailReturnRoute]
+              ? () => setActiveRoute(detailReturnRoute)
+              : undefined
+          }
           onBackToDiscover={() => setActiveRoute("discover")}
           onBackToDashboard={() => setActiveRoute("dashboard")}
+          referenceDate={referenceDate}
         />
       )}
 
@@ -142,6 +248,8 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
 
       {activeRoute !== "dashboard" &&
         activeRoute !== "discover" &&
+        activeRoute !== "saved" &&
+        activeRoute !== "deadlines" &&
         activeRoute !== "notice_detail" &&
         activeRoute !== "diagnostics" && (
           <PlaceholderSectionPage

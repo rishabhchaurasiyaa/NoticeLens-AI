@@ -1,14 +1,32 @@
-import { ArrowLeft, Bookmark, Building2, Compass, LayoutDashboard } from "lucide-react";
-import type { DeadlineDisplayState } from "@noticelens/shared";
-import type { SampleNoticeItem } from "../../data";
+import {
+  ArrowLeft,
+  Bookmark,
+  Building2,
+  CheckCircle2,
+  Compass,
+  LayoutDashboard,
+  RotateCcw,
+} from "lucide-react";
+import {
+  SavedActionStatusSchema,
+  type DeadlineDisplayState,
+  type SavedActionStatus,
+} from "@noticelens/shared";
+import { SAVED_ACTION_STATUS_OPTIONS, type SampleNoticeItem } from "../../data";
 import { CategoryBadge, DeadlineStateBadge } from "../dashboard/CategoryAndDeadlineBadges";
 import { Badge, Button, Card } from "../ui";
 
 export interface NoticeDetailHeaderProps {
   notice: SampleNoticeItem;
   deadlineState?: DeadlineDisplayState;
+  deadlineId?: string;
   isSaved: boolean;
+  actionStatus?: SavedActionStatus;
   onToggleSave: (noticeId: string) => void;
+  onUpdateActionStatus?: (noticeId: string, status: SavedActionStatus) => void;
+  onToggleDeadlineComplete?: (deadlineId: string) => void;
+  returnRouteLabel?: string;
+  onBackToOrigin?: () => void;
   onBackToDiscover: () => void;
   onBackToDashboard: () => void;
 }
@@ -16,12 +34,26 @@ export interface NoticeDetailHeaderProps {
 export function NoticeDetailHeader({
   notice,
   deadlineState,
+  deadlineId,
   isSaved,
+  actionStatus = "not_started",
   onToggleSave,
+  onUpdateActionStatus,
+  onToggleDeadlineComplete,
+  returnRouteLabel,
+  onBackToOrigin,
   onBackToDiscover,
   onBackToDashboard,
 }: NoticeDetailHeaderProps) {
   const { extracted } = notice;
+  const isDeadlineCompleted = deadlineState === "completed";
+
+  const handleStatusChange = (rawStatus: string) => {
+    const parsed = SavedActionStatusSchema.safeParse(rawStatus);
+    if (parsed.success) {
+      onUpdateActionStatus?.(notice.noticeId, parsed.data);
+    }
+  };
 
   return (
     <Card tone="dark" className="border-l-4 border-l-lemon p-5 sm:p-6">
@@ -29,6 +61,16 @@ export function NoticeDetailHeader({
         {/* Top Navigation Row */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-navy-ocean pb-4">
           <div className="flex flex-wrap items-center gap-2">
+            {onBackToOrigin && returnRouteLabel && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                onClick={onBackToOrigin}
+              >
+                {returnRouteLabel}
+              </Button>
+            )}
             <Button
               variant="outlineDark"
               size="sm"
@@ -74,7 +116,54 @@ export function NoticeDetailHeader({
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5 pt-1 lg:pt-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5 pt-1 lg:pt-0">
+            {isSaved && onUpdateActionStatus && (
+              <div className="flex items-center gap-2 rounded-lg border border-glacier/35 bg-navy-ocean px-2.5 py-1.5">
+                <label
+                  htmlFor={`detail-action-status-${notice.noticeId}`}
+                  className="text-[11px] font-medium text-glacier"
+                >
+                  Status
+                </label>
+                <select
+                  id={`detail-action-status-${notice.noticeId}`}
+                  value={actionStatus}
+                  aria-label={`Action status for ${extracted.title}`}
+                  onChange={(event) => handleStatusChange(event.target.value)}
+                  className="rounded border border-glacier/40 bg-navy px-2 py-1 text-xs font-semibold text-pure-white focus-visible:outline-2 focus-visible:outline-lemon"
+                >
+                  {SAVED_ACTION_STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {deadlineId && onToggleDeadlineComplete && (
+              <Button
+                variant={isDeadlineCompleted ? "outlineDark" : "secondary"}
+                size="md"
+                leftIcon={
+                  isDeadlineCompleted ? (
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  )
+                }
+                aria-pressed={isDeadlineCompleted}
+                aria-label={
+                  isDeadlineCompleted
+                    ? `Reopen deadline for ${extracted.title}`
+                    : `Mark deadline complete for ${extracted.title}`
+                }
+                onClick={() => onToggleDeadlineComplete(deadlineId)}
+              >
+                {isDeadlineCompleted ? "Reopen Deadline" : "Mark Deadline Complete"}
+              </Button>
+            )}
+
             <Button
               variant={isSaved ? "primary" : "secondary"}
               size="md"

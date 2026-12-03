@@ -160,9 +160,32 @@ describe("Phase 1.3B NoticeDetailPage", () => {
     expect(missingHtml).toContain("Back to Dashboard");
   });
 
-  it("exposes View Details navigation triggers from Dashboard as well as Discover", () => {
+  it("exposes View Details navigation triggers and contextual App recovery for unknown or missing IDs", () => {
     const appDashboardHtml = renderToStaticMarkup(<App initialRoute="dashboard" />);
     expect(appDashboardHtml).toContain("View Details");
     expect(appDashboardHtml).toContain("View details for Campus Innovation Challenge 2026");
+
+    const unknownRecoveryHtml = renderToStaticMarkup(
+      <App
+        initialRoute="notice_detail"
+        initialSelectedNoticeId="unknown_notice_99"
+        initialDetailReturnRoute="saved"
+      />,
+    );
+    expect(unknownRecoveryHtml).toContain("Notice not found");
+    expect(unknownRecoveryHtml).toContain("unknown_notice_99");
+    expect(unknownRecoveryHtml).toContain("Back to Saved");
+    expect(unknownRecoveryHtml).toContain("Back to Discover");
+    expect(unknownRecoveryHtml).toContain("Back to Dashboard");
+
+    const missingRecoveryHtml = renderToStaticMarkup(
+      <App
+        initialRoute="notice_detail"
+        initialSelectedNoticeId={null}
+        initialDetailReturnRoute="deadlines"
+      />,
+    );
+    expect(missingRecoveryHtml).toContain("No campus notice was selected");
+    expect(missingRecoveryHtml).toContain("Back to Deadlines");
   });
 });

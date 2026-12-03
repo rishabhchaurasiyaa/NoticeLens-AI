@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { SavedActionStatus } from "@noticelens/shared";
 import { ArrowLeft, Compass, FileSearch, LayoutDashboard } from "lucide-react";
 import {
   DocumentPreview,
@@ -15,6 +16,9 @@ import {
   findSampleNoticeById,
   getDefaultSavedNoticeIds,
   getSampleNotices,
+  resolveSavedActionStatus,
+  toggleDeadlineCompletionSet,
+  updateSavedActionStatusMap,
   type SampleNoticeItem,
 } from "../data";
 
@@ -22,7 +26,13 @@ export interface NoticeDetailPageProps {
   noticeId?: string | null;
   notices?: readonly SampleNoticeItem[];
   savedIds?: ReadonlySet<string>;
+  actionStatusById?: Readonly<Record<string, SavedActionStatus>>;
+  completedDeadlineIds?: ReadonlySet<string>;
   onToggleSave?: (noticeId: string) => void;
+  onUpdateActionStatus?: (noticeId: string, actionStatus: SavedActionStatus) => void;
+  onToggleDeadlineComplete?: (deadlineId: string) => void;
+  returnRouteLabel?: string;
+  onBackToOrigin?: () => void;
   onBackToDiscover?: () => void;
   onBackToDashboard?: () => void;
   previewUrl?: string | null;
@@ -33,7 +43,13 @@ export function NoticeDetailPage({
   noticeId,
   notices,
   savedIds,
+  actionStatusById,
+  completedDeadlineIds,
   onToggleSave,
+  onUpdateActionStatus,
+  onToggleDeadlineComplete,
+  returnRouteLabel,
+  onBackToOrigin,
   onBackToDiscover,
   onBackToDashboard,
   previewUrl = null,
@@ -46,8 +62,16 @@ export function NoticeDetailPage({
   const [localSavedIds, setLocalSavedIds] = useState<Set<string>>(() =>
     getDefaultSavedNoticeIds(sampleNotices),
   );
+  const [localActionStatusById, setLocalActionStatusById] = useState<
+    Record<string, SavedActionStatus>
+  >({});
+  const [localCompletedDeadlineIds, setLocalCompletedDeadlineIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const effectiveSavedIds = savedIds ?? localSavedIds;
+  const effectiveActionStatusById = actionStatusById ?? localActionStatusById;
+  const effectiveCompletedDeadlineIds = completedDeadlineIds ?? localCompletedDeadlineIds;
 
   const handleToggleSave = (targetId: string) => {
     if (onToggleSave) {
@@ -65,6 +89,22 @@ export function NoticeDetailPage({
     });
   };
 
+  const handleUpdateActionStatus = (targetId: string, nextStatus: SavedActionStatus) => {
+    if (onUpdateActionStatus) {
+      onUpdateActionStatus(targetId, nextStatus);
+      return;
+    }
+    setLocalActionStatusById((prev) => updateSavedActionStatusMap(prev, targetId, nextStatus));
+  };
+
+  const handleToggleDeadlineComplete = (deadlineId: string) => {
+    if (onToggleDeadlineComplete) {
+      onToggleDeadlineComplete(deadlineId);
+      return;
+    }
+    setLocalCompletedDeadlineIds((prev) => toggleDeadlineCompletionSet(prev, deadlineId));
+  };
+
   const notice = useMemo(
     () => (noticeId ? findSampleNoticeById(sampleNotices, noticeId) : undefined),
     [sampleNotices, noticeId],
@@ -74,8 +114,8 @@ export function NoticeDetailPage({
     if (!notice) {
       return undefined;
     }
-    return buildNoticeDeadlines([notice], referenceDate)[0];
-  }, [notice, referenceDate]);
+    return buildNoticeDeadlines([notice], referenceDate, effectiveCompletedDeadlineIds)[0];
+  }, [notice, referenceDate, effectiveCompletedDeadlineIds]);
 
   const handleBackToDiscover = () => {
     onBackToDiscover?.();
@@ -105,6 +145,16 @@ export function NoticeDetailPage({
             }
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
+                {onBackToOrigin && returnRouteLabel && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                    onClick={onBackToOrigin}
+                  >
+                    {returnRouteLabel}
+                  </Button>
+                )}
                 <Button
                   variant="primary"
                   size="md"
@@ -130,6 +180,7 @@ export function NoticeDetailPage({
   }
 
   const isSaved = effectiveSavedIds.has(notice.noticeId);
+  const actionStatus = resolveSavedActionStatus(notice.noticeId, effectiveActionStatusById);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -148,8 +199,14 @@ export function NoticeDetailPage({
       <NoticeDetailHeader
         notice={notice}
         deadlineState={deadlineInfo?.displayState}
+        deadlineId={deadlineInfo?.record.deadlineId}
         isSaved={isSaved}
+        actionStatus={actionStatus}
         onToggleSave={handleToggleSave}
+        onUpdateActionStatus={handleUpdateActionStatus}
+        onToggleDeadlineComplete={handleToggleDeadlineComplete}
+        returnRouteLabel={returnRouteLabel}
+        onBackToOrigin={onBackToOrigin}
         onBackToDiscover={handleBackToDiscover}
         onBackToDashboard={handleBackToDashboard}
       />
@@ -190,14 +247,26 @@ export function NoticeDetailPage({
           <UncertaintySection uncertainties={notice.extracted.uncertainties} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Button
-              variant="outlineDark"
-              size="sm"
-              leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-              onClick={handleBackToDiscover}
-            >
-              Back to Discover
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onBackToOrigin && returnRouteLabel && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                  onClick={onBackToOrigin}
+                >
+                  {returnRouteLabel}
+                </Button>
+              )}
+              <Button
+                variant="outlineDark"
+                size="sm"
+                leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                onClick={handleBackToDiscover}
+              >
+                Back to Discover
+              </Button>
+            </div>
             <Button
               variant="outlineDark"
               size="sm"

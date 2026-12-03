@@ -37,6 +37,7 @@ import {
 import {
   NOTICE_MODE_LABELS,
   SAMPLE_STUDENT_PROFILE,
+  buildNoticeDeadlines,
   calculateDashboardStats,
   formatDisplayDate,
   getSampleNotices,
@@ -52,6 +53,7 @@ export interface DashboardPageProps {
   onClearSearch: () => void;
   savedIds: ReadonlySet<string>;
   onToggleSave: (noticeId: string) => void;
+  completedDeadlineIds?: ReadonlySet<string>;
   onNavigate: (route: AppRouteId) => void;
   onSelectNotice?: (noticeId: string) => void;
   initialPreviewState?: DashboardPreviewState;
@@ -63,6 +65,7 @@ export function DashboardPage({
   onClearSearch,
   savedIds,
   onToggleSave,
+  completedDeadlineIds,
   onNavigate,
   onSelectNotice,
   initialPreviewState = "normal",
@@ -79,22 +82,26 @@ export function DashboardPage({
   );
 
   const stats = useMemo(
-    () => calculateDashboardStats(activeNotices, savedIds, referenceDate),
-    [activeNotices, savedIds, referenceDate],
+    () => calculateDashboardStats(activeNotices, savedIds, referenceDate, completedDeadlineIds),
+    [activeNotices, savedIds, referenceDate, completedDeadlineIds],
   );
 
   const sampleDeadlines = useMemo(
-    () => selectUpcomingDeadlines(activeNotices, referenceDate, { includeUndated: true }),
-    [activeNotices, referenceDate],
+    () =>
+      selectUpcomingDeadlines(activeNotices, referenceDate, {
+        includeUndated: true,
+        completedDeadlineIds,
+      }),
+    [activeNotices, referenceDate, completedDeadlineIds],
   );
 
   const deadlineStateByNoticeId = useMemo(() => {
     const map = new Map<string, (typeof sampleDeadlines)[number]>();
-    for (const item of sampleDeadlines) {
+    for (const item of buildNoticeDeadlines(activeNotices, referenceDate, completedDeadlineIds)) {
       map.set(item.record.noticeId, item);
     }
     return map;
-  }, [sampleDeadlines]);
+  }, [activeNotices, referenceDate, completedDeadlineIds]);
 
   const filteredNotices = useMemo(
     () => querySampleNotices(activeNotices, { query: searchQuery, category: selectedCategory }),
@@ -454,12 +461,41 @@ export function DashboardPage({
               surface="dark"
               title="Upcoming Deadlines"
               description="Calendar buckets computed without timezone drift."
+              action={
+                <Button
+                  variant="outlineDark"
+                  size="sm"
+                  rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => onNavigate("deadlines")}
+                >
+                  Open Tracker
+                </Button>
+              }
             />
 
             {sampleDeadlines.length === 0 ? (
               <EmptyState
-                title="No sample deadlines"
-                description="Deadlines extracted from uploaded or sample notices will appear here."
+                title={
+                  activeNotices.length === 0
+                    ? "No sample deadlines"
+                    : "All deadlines marked complete"
+                }
+                description={
+                  activeNotices.length === 0
+                    ? "Deadlines extracted from uploaded or sample notices will appear here."
+                    : "All tracked deadlines in this session are marked complete. Open Deadline Tracker to review or reopen them."
+                }
+                action={
+                  activeNotices.length > 0 ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onNavigate("deadlines")}
+                    >
+                      Open Deadline Tracker
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
               <Card tone="light" padding="none" className="overflow-hidden">
@@ -470,9 +506,19 @@ export function DashboardPage({
                       className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-5"
                     >
                       <div className="min-w-0 space-y-1">
-                        <p className="text-sm font-semibold leading-snug text-navy">
-                          {item.noticeTitle}
-                        </p>
+                        {onSelectNotice ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectNotice(item.record.noticeId)}
+                            className="text-left text-sm font-semibold leading-snug text-navy hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                          >
+                            {item.noticeTitle}
+                          </button>
+                        ) : (
+                          <p className="text-sm font-semibold leading-snug text-navy">
+                            {item.noticeTitle}
+                          </p>
+                        )}
                         <p className="truncate text-xs text-navy-ocean">
                           {item.organizer} · {item.record.label}
                         </p>
