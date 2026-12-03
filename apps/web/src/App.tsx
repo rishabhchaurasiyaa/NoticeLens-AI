@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { checkBackendConnectivity } from "./api/client";
 import { AppShell, type AppRouteId } from "./components/layout/AppShell";
-import { getSampleNotices } from "./data/sampleNotices";
+import { countSavedNotices, getDefaultSavedNoticeIds, getSampleNotices } from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DiagnosticsPage, type ConnectivityViewState } from "./pages/DiagnosticsPage";
 import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
@@ -16,17 +16,14 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
   const [connectivity, setConnectivity] = useState<ConnectivityViewState>({ status: "loading" });
   const [connectivityAttempt, setConnectivityAttempt] = useState(0);
 
-  const defaultSavedIds = useMemo(
-    () =>
-      new Set(
-        getSampleNotices()
-          .filter((notice) => notice.defaultSaved)
-          .map((notice) => notice.noticeId),
-      ),
-    [],
+  const sampleNotices = useMemo(() => getSampleNotices(), []);
+  const [savedIds, setSavedIds] = useState<Set<string>>(() =>
+    getDefaultSavedNoticeIds(sampleNotices),
   );
-
-  const [savedIds, setSavedIds] = useState<Set<string>>(defaultSavedIds);
+  const savedCount = useMemo(
+    () => countSavedNotices(sampleNotices, savedIds),
+    [sampleNotices, savedIds],
+  );
 
   const toggleSave = useCallback((noticeId: string) => {
     setSavedIds((prev) => {
@@ -84,7 +81,7 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
       onNavigate={setActiveRoute}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
-      savedCount={savedIds.size}
+      savedCount={savedCount}
       connectivityState={connectivity.status}
       connectivityResult={
         connectivity.status === "connected"
@@ -115,7 +112,7 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
         <PlaceholderSectionPage
           route={activeRoute}
           apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
-          savedCount={savedIds.size}
+          savedCount={savedCount}
           onReturnDashboard={() => setActiveRoute("dashboard")}
         />
       )}

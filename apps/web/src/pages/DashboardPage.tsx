@@ -34,11 +34,14 @@ import {
 } from "../components/ui";
 import {
   SAMPLE_STUDENT_PROFILE,
+  calculateDashboardStats,
   formatDisplayDate,
-  getSampleDeadlines,
   getSampleNotices,
+  querySampleNotices,
+  selectRecommendedNotices,
+  selectUpcomingDeadlines,
   type SampleNoticeItem,
-} from "../data/sampleNotices";
+} from "../data";
 
 export type DashboardPreviewState = "normal" | "loading" | "empty" | "error";
 
@@ -52,7 +55,7 @@ const FILTER_CATEGORIES: readonly { id: "all" | NoticeCategory; label: string }[
   { id: "academic", label: "Academic" },
 ];
 
-const MODE_LABELS: Record<SampleNoticeItem["mode"], string> = {
+const MODE_LABELS: Record<SampleNoticeItem["extracted"]["mode"], string> = {
   in_person: "In person",
   online: "Online",
   hybrid: "Hybrid",
@@ -83,9 +86,19 @@ export function DashboardPage({
   const [showSampleProfile, setShowSampleProfile] = useState(true);
 
   const sampleNotices = useMemo(() => getSampleNotices(referenceDate), [referenceDate]);
+  const activeNotices = useMemo(
+    () => (previewState === "empty" ? [] : sampleNotices),
+    [previewState, sampleNotices],
+  );
+
+  const stats = useMemo(
+    () => calculateDashboardStats(activeNotices, savedIds, referenceDate),
+    [activeNotices, savedIds, referenceDate],
+  );
+
   const sampleDeadlines = useMemo(
-    () => getSampleDeadlines(sampleNotices, referenceDate),
-    [sampleNotices, referenceDate],
+    () => selectUpcomingDeadlines(activeNotices, referenceDate, { includeUndated: true }),
+    [activeNotices, referenceDate],
   );
 
   const deadlineStateByNoticeId = useMemo(() => {
@@ -96,48 +109,19 @@ export function DashboardPage({
     return map;
   }, [sampleDeadlines]);
 
-  const filteredNotices = useMemo(() => {
-    if (previewState === "empty") {
-      return [];
-    }
-    const query = searchQuery.trim().toLowerCase();
-    return sampleNotices.filter((notice) => {
-      if (selectedCategory !== "all" && notice.category !== selectedCategory) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
-      const haystack = [
-        notice.title,
-        notice.organizer,
-        notice.summary,
-        notice.category,
-        notice.venue ?? "",
-        ...notice.eligibility,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(query);
-    });
-  }, [previewState, sampleNotices, searchQuery, selectedCategory]);
-
-  const recommendedNotices = useMemo(
-    () => sampleNotices.filter((notice) => notice.sampleMatchReason !== null),
-    [sampleNotices],
+  const filteredNotices = useMemo(
+    () => querySampleNotices(activeNotices, { query: searchQuery, category: selectedCategory }),
+    [activeNotices, searchQuery, selectedCategory],
   );
 
-  const upcomingDeadlineCount = useMemo(
+  const recommendedMatches = useMemo(
     () =>
-      sampleDeadlines.filter(
-        (d) => d.displayState === "due_soon" || d.displayState === "upcoming",
-      ).length,
-    [sampleDeadlines],
-  );
-
-  const newOpportunityCount = useMemo(
-    () => sampleNotices.filter((n) => n.isNew).length,
-    [sampleNotices],
+      selectRecommendedNotices(
+        activeNotices,
+        showSampleProfile ? SAMPLE_STUDENT_PROFILE : null,
+        referenceDate,
+      ),
+    [activeNotices, showSampleProfile, referenceDate],
   );
 
   const resetFilters = () => {
@@ -225,7 +209,7 @@ export function DashboardPage({
               </span>
             </div>
             <p className="mt-3 text-2xl font-bold tracking-tight text-navy tabular-nums">
-              {previewState === "empty" ? 0 : sampleNotices.length}
+              {stats.totalNotices}
             </p>
             <p className="mt-1 text-xs text-navy-ocean">Curated sample campus records</p>
           </Card>
@@ -238,7 +222,7 @@ export function DashboardPage({
               </span>
             </div>
             <p className="mt-3 text-2xl font-bold tracking-tight text-navy tabular-nums">
-              {previewState === "empty" ? 0 : upcomingDeadlineCount}
+              {stats.upcomingDeadlines}
             </p>
             <p className="mt-1 text-xs text-navy-ocean">Active dated items tracked</p>
           </Card>
@@ -251,7 +235,7 @@ export function DashboardPage({
               </span>
             </div>
             <p className="mt-3 text-2xl font-bold tracking-tight text-navy tabular-nums">
-              {previewState === "empty" ? 0 : savedIds.size}
+              {stats.savedOpportunities}
             </p>
             <p className="mt-1 text-xs text-navy-ocean">Demo session preview list</p>
           </Card>
@@ -264,7 +248,7 @@ export function DashboardPage({
               </span>
             </div>
             <p className="mt-3 text-2xl font-bold tracking-tight text-navy tabular-nums">
-              {previewState === "empty" ? 0 : newOpportunityCount}
+              {stats.newOpportunities}
             </p>
             <p className="mt-1 text-xs text-navy-ocean">Highlighted in sample feed</p>
           </Card>
@@ -372,13 +356,14 @@ export function DashboardPage({
                 {filteredNotices.map((notice) => {
                   const isSaved = savedIds.has(notice.noticeId);
                   const deadlineInfo = deadlineStateByNoticeId.get(notice.noticeId);
+                  const { extracted } = notice;
 
                   return (
                     <Card key={notice.noticeId} tone="light" hoverable className="flex h-full flex-col">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <CategoryBadge category={notice.category} />
-                          <Badge tone="ice">Sample Demo</Badge>
+                          <CategoryBadge category={extracted.category} />
+                          <Badge tone="ice">{notice.originLabel}</Badge>
                         </div>
                         <IconButton
                           variant="outline"
@@ -387,8 +372,8 @@ export function DashboardPage({
                           aria-pressed={isSaved}
                           aria-label={
                             isSaved
-                              ? `Remove ${notice.title} from saved opportunities`
-                              : `Save ${notice.title} to opportunities`
+                              ? `Remove ${extracted.title} from saved opportunities`
+                              : `Save ${extracted.title} to opportunities`
                           }
                           onClick={() => onToggleSave(notice.noticeId)}
                         >
@@ -401,24 +386,27 @@ export function DashboardPage({
 
                       <div className="mt-3 space-y-1.5">
                         <h3 className="text-base font-semibold leading-snug text-navy">
-                          {notice.title}
+                          {extracted.title}
                         </h3>
                         <p className="flex items-center gap-1.5 text-xs font-medium text-navy-ocean">
                           <Building2
                             className="h-3.5 w-3.5 shrink-0 text-navy-ocean"
                             aria-hidden="true"
                           />
-                          <span className="truncate">{notice.organizer}</span>
+                          <span className="truncate">
+                            {extracted.organizer ?? "Organizer not specified"}
+                          </span>
                         </p>
                       </div>
 
                       <p className="mt-2.5 text-sm leading-relaxed text-navy-ocean">
-                        {notice.summary}
+                        {extracted.summary}
                       </p>
 
-                      {notice.uncertaintyNote && (
+                      {extracted.uncertainties.length > 0 && (
                         <p className="mt-2.5 rounded-md border border-glacier bg-ice px-2.5 py-1.5 text-xs text-navy">
-                          <strong className="font-semibold">Note:</strong> {notice.uncertaintyNote}
+                          <strong className="font-semibold">Note:</strong>{" "}
+                          {extracted.uncertainties.join(" ")}
                         </p>
                       )}
 
@@ -429,7 +417,7 @@ export function DashboardPage({
                             <span>Event date</span>
                           </span>
                           <span className="font-medium text-navy tabular-nums">
-                            {formatDisplayDate(notice.eventStart)}
+                            {formatDisplayDate(extracted.eventStart)}
                           </span>
                         </div>
 
@@ -439,9 +427,9 @@ export function DashboardPage({
                             <span>Reg. deadline</span>
                           </span>
                           <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-                            {notice.registrationDeadline && (
+                            {extracted.registrationDeadline && (
                               <span className="font-semibold text-navy tabular-nums">
-                                {formatDisplayDate(notice.registrationDeadline)}
+                                {formatDisplayDate(extracted.registrationDeadline)}
                               </span>
                             )}
                             {deadlineInfo && (
@@ -453,10 +441,10 @@ export function DashboardPage({
                         <div className="flex items-center justify-between gap-3">
                           <span className="flex min-w-0 items-center gap-1.5 text-navy-ocean">
                             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{notice.venue ?? "Venue not specified"}</span>
+                            <span className="truncate">{extracted.venue ?? "Venue not specified"}</span>
                           </span>
                           <span className="shrink-0 font-medium text-navy">
-                            {MODE_LABELS[notice.mode]}
+                            {MODE_LABELS[extracted.mode]}
                           </span>
                         </div>
                       </div>
@@ -476,7 +464,7 @@ export function DashboardPage({
               description="Calendar buckets computed without timezone drift."
             />
 
-            {previewState === "empty" ? (
+            {sampleDeadlines.length === 0 ? (
               <EmptyState
                 title="No sample deadlines"
                 description="Deadlines extracted from uploaded or sample notices will appear here."
@@ -533,10 +521,18 @@ export function DashboardPage({
             }
           />
 
-          {!showSampleProfile || previewState === "empty" ? (
+          {recommendedMatches.length === 0 ? (
             <EmptyState
-              title="No profile preferences active"
-              description="Personalization is optional and transparent. Enable sample profile preferences or configure your course and interests in P1 to see match reasons."
+              title={
+                previewState === "empty"
+                  ? "No sample recommendations"
+                  : "No profile preferences active"
+              }
+              description={
+                previewState === "empty"
+                  ? "Restore Sample Data to preview explainable opportunity matching against sample notices."
+                  : "Personalization is optional and transparent. Enable sample profile preferences or configure your course and interests in P1 to see match reasons."
+              }
               action={
                 <Button
                   variant="primary"
@@ -546,7 +542,7 @@ export function DashboardPage({
                     setShowSampleProfile(true);
                   }}
                 >
-                  Enable Sample Profile Preview
+                  {previewState === "empty" ? "Restore Sample View" : "Enable Sample Profile Preview"}
                 </Button>
               }
             />
@@ -561,13 +557,15 @@ export function DashboardPage({
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {recommendedNotices.map((notice) => {
+                {recommendedMatches.map(({ notice, explanation }) => {
                   const isSaved = savedIds.has(notice.noticeId);
+                  const { extracted } = notice;
+
                   return (
                     <Card key={notice.noticeId} tone="light" hoverable className="flex h-full flex-col">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <CategoryBadge category={notice.category} />
+                          <CategoryBadge category={extracted.category} />
                           <Badge tone="lemon">Sample Match</Badge>
                         </div>
                         <IconButton
@@ -577,8 +575,8 @@ export function DashboardPage({
                           aria-pressed={isSaved}
                           aria-label={
                             isSaved
-                              ? `Remove ${notice.title} from saved opportunities`
-                              : `Save ${notice.title} to opportunities`
+                              ? `Remove ${extracted.title} from saved opportunities`
+                              : `Save ${extracted.title} to opportunities`
                           }
                           onClick={() => onToggleSave(notice.noticeId)}
                         >
@@ -590,39 +588,39 @@ export function DashboardPage({
                       </div>
 
                       <h3 className="mt-3 text-base font-semibold leading-snug text-navy">
-                        {notice.title}
+                        {extracted.title}
                       </h3>
-                      <p className="mt-1 text-xs font-medium text-navy-ocean">{notice.organizer}</p>
+                      <p className="mt-1 text-xs font-medium text-navy-ocean">
+                        {extracted.organizer ?? "Organizer not specified"}
+                      </p>
 
                       <div className="mt-3 rounded-lg border border-glacier bg-ice p-3">
                         <p className="text-[11px] font-semibold tracking-wide text-navy uppercase">
                           Eligibility summary (verify source)
                         </p>
                         <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-navy-ocean">
-                          {notice.eligibility.map((item) => (
+                          {extracted.eligibility.map((item) => (
                             <li key={item}>{item}</li>
                           ))}
                         </ul>
                       </div>
 
-                      {notice.sampleMatchReason && (
-                        <p className="mt-3 flex items-start gap-2 text-xs text-navy-ocean">
-                          <CheckCircle2
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            <strong className="font-semibold text-navy">Why this matches:</strong>{" "}
-                            {notice.sampleMatchReason}
-                          </span>
-                        </p>
-                      )}
+                      <p className="mt-3 flex items-start gap-2 text-xs text-navy-ocean">
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-semibold text-navy">Why this matches:</strong>{" "}
+                          {explanation}
+                        </span>
+                      </p>
 
                       <CardFooter className="mt-4">
                         <span className="text-xs text-navy-ocean tabular-nums">
                           Deadline:{" "}
                           <strong className="font-semibold text-navy">
-                            {formatDisplayDate(notice.registrationDeadline)}
+                            {formatDisplayDate(extracted.registrationDeadline)}
                           </strong>
                         </span>
                         <Button

@@ -1,7 +1,9 @@
 import {
   DeadlineRecordSchema,
   NoticeCategorySchema,
+  NoticeExtractedSchema,
   NoticeModeSchema,
+  NoticeSourceSchema,
 } from "@noticelens/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -18,7 +20,7 @@ import {
   SectionHeader,
   StatusIndicator,
 } from "./components/ui";
-import { getSampleDeadlines, getSampleNotices } from "./data/sampleNotices";
+import { buildNoticeDeadlines, getSampleNotices } from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
 
 describe("Phase 1.1 design system primitives", () => {
@@ -51,20 +53,23 @@ describe("Phase 1.1 design system primitives", () => {
   });
 });
 
-describe("Phase 1.1 sample data and Dashboard", () => {
+describe("Phase 1.1 & 1.2 sample data and Dashboard", () => {
   it("keeps sample notices and deadlines valid against @noticelens/shared without claiming Gemini processing", () => {
     const referenceDate = "2026-12-03";
     const notices = getSampleNotices(referenceDate);
-    const deadlines = getSampleDeadlines(notices, referenceDate);
+    const deadlines = buildNoticeDeadlines(notices, referenceDate);
 
     expect(notices.length).toBeGreaterThanOrEqual(6);
     for (const notice of notices) {
-      expect(NoticeCategorySchema.safeParse(notice.category).success).toBe(true);
-      expect(NoticeModeSchema.safeParse(notice.mode).success).toBe(true);
+      expect(NoticeSourceSchema.safeParse(notice.source).success).toBe(true);
+      expect(NoticeExtractedSchema.safeParse(notice.extracted).success).toBe(true);
+      expect(NoticeCategorySchema.safeParse(notice.extracted.category).success).toBe(true);
+      expect(NoticeModeSchema.safeParse(notice.extracted.mode).success).toBe(true);
       expect(notice.isSample).toBe(true);
+      expect(notice.ai).toBeNull();
     }
 
-    const undatedNotice = notices.find((n) => n.registrationDeadline === null);
+    const undatedNotice = notices.find((n) => n.extracted.registrationDeadline === null);
     expect(undatedNotice).toBeDefined();
 
     for (const item of deadlines) {
@@ -145,5 +150,41 @@ describe("Phase 1.1 sample data and Dashboard", () => {
     );
     expect(errorHtml).toContain('role="alert"');
     expect(errorHtml).toContain("Restore Sample View");
+
+    const emptyPreviewHtml = renderToStaticMarkup(
+      <DashboardPage
+        searchQuery=""
+        onClearSearch={() => undefined}
+        savedIds={new Set<string>(["sample_ntc_01", "sample_ntc_02"])}
+        onToggleSave={() => undefined}
+        onNavigate={() => undefined}
+        initialPreviewState="empty"
+        referenceDate="2026-12-03"
+      />,
+    );
+    expect(emptyPreviewHtml).toContain("No matching sample notices");
+    expect(emptyPreviewHtml).toContain("No sample deadlines");
+    expect(emptyPreviewHtml).toContain("No sample recommendations");
+  });
+
+  it("synchronizes search filtering, saved KPI count, and unknown-date rendering", () => {
+    const html = renderToStaticMarkup(
+      <DashboardPage
+        searchQuery="Scholarship"
+        onClearSearch={() => undefined}
+        savedIds={new Set<string>(["sample_ntc_01", "sample_ntc_02", "sample_ntc_04"])}
+        onToggleSave={() => undefined}
+        onNavigate={() => undefined}
+        referenceDate="2026-12-03"
+      />,
+    );
+
+    expect(html).toContain("Merit-Cum-Means STEM Scholarship Renewal");
+    expect(html).not.toContain("Autonomous Robotics Design Showcase</h3>");
+    expect(html).toContain("Remove Merit-Cum-Means STEM Scholarship Renewal from saved opportunities");
+    expect(html).toContain("Saved opportunities");
+    expect(html).toContain(">3</p>");
+    expect(html).toContain("Not specified in notice");
+    expect(html).toContain("Date unknown");
   });
 });
