@@ -12,7 +12,9 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"npm.cmd run dev --workspace=@noticelens/api\" \"npm.cmd run dev --workspace=@noticelens/web\"",
+    "dev": "concurrently -n api,web -c blue,green \"npm.cmd run dev:api\" \"npm.cmd run dev:web\"",
+    "dev:api": "npm.cmd run dev --workspace=@noticelens/api",
+    "dev:web": "npm.cmd run dev --workspace=@noticelens/web",
     "build": "npm.cmd run build --workspace=@noticelens/shared && npm.cmd run build --workspace=@noticelens/api && npm.cmd run build --workspace=@noticelens/web",
     "typecheck": "npm.cmd run typecheck --workspace=@noticelens/shared && npm.cmd run typecheck --workspace=@noticelens/api && npm.cmd run typecheck --workspace=@noticelens/web",
     "lint": "eslint .",
