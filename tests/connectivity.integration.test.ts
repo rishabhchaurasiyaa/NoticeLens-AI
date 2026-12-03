@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, loadApiRuntimeConfig } from "../apps/api/src/index.js";
 import { App } from "../apps/web/src/App.js";
 import { checkBackendConnectivity } from "../apps/web/src/api/client.js";
+import { DiagnosticsPage } from "../apps/web/src/pages/DiagnosticsPage.js";
 import webViteConfig from "../apps/web/vite.config.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -143,10 +144,14 @@ describe("Frontend-to-backend Vite proxy integration", () => {
       await proxyToDeadBackend.close();
     }
 
-    // Verify App renders cleanly in its initial loading state without crashing
-    const html = renderToStaticMarkup(createElement(App));
-    expect(html).toContain("Local Connectivity Diagnostics");
-    expect(html).toContain("Checking local backend connectivity");
+    // Verify App and DiagnosticsPage render cleanly in their initial states without crashing
+    const appHtml = renderToStaticMarkup(createElement(App));
+    expect(appHtml).toContain("NoticeLens AI");
+    expect(appHtml).toContain("Welcome to NoticeLens AI");
+
+    const diagHtml = renderToStaticMarkup(createElement(DiagnosticsPage));
+    expect(diagHtml).toContain("Local Connectivity Diagnostics");
+    expect(diagHtml).toContain("Checking local backend connectivity");
   });
 
   it("rejects schema-invalid backend payloads gracefully", async () => {
