@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { checkBackendConnectivity } from "./api/client";
 import { AppShell, type AppRouteId } from "./components/layout/AppShell";
-import {
-  countSavedNotices,
-  findSampleNoticeById,
-  getDefaultSavedNoticeIds,
-  getSampleNotices,
-} from "./data";
+import { countSavedNotices, getDefaultSavedNoticeIds, getSampleNotices } from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DiagnosticsPage, type ConnectivityViewState } from "./pages/DiagnosticsPage";
 import { DiscoverPage } from "./pages/DiscoverPage";
+import { NoticeDetailPage } from "./pages/NoticeDetailPage";
 import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
 
 export interface AppProps {
@@ -31,10 +27,6 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
   const savedCount = useMemo(
     () => countSavedNotices(sampleNotices, savedIds),
     [sampleNotices, savedIds],
-  );
-  const selectedNotice = useMemo(
-    () => (selectedNoticeId ? findSampleNoticeById(sampleNotices, selectedNoticeId) : undefined),
-    [sampleNotices, selectedNoticeId],
   );
 
   const openNoticeDetail = useCallback((noticeId: string) => {
@@ -115,6 +107,7 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
           savedIds={savedIds}
           onToggleSave={toggleSave}
           onNavigate={setActiveRoute}
+          onSelectNotice={openNoticeDetail}
         />
       )}
 
@@ -129,6 +122,17 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
         />
       )}
 
+      {activeRoute === "notice_detail" && (
+        <NoticeDetailPage
+          noticeId={selectedNoticeId}
+          notices={sampleNotices}
+          savedIds={savedIds}
+          onToggleSave={toggleSave}
+          onBackToDiscover={() => setActiveRoute("discover")}
+          onBackToDashboard={() => setActiveRoute("dashboard")}
+        />
+      )}
+
       {activeRoute === "diagnostics" && (
         <DiagnosticsPage
           externalState={connectivity}
@@ -138,15 +142,13 @@ export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null
 
       {activeRoute !== "dashboard" &&
         activeRoute !== "discover" &&
+        activeRoute !== "notice_detail" &&
         activeRoute !== "diagnostics" && (
           <PlaceholderSectionPage
             route={activeRoute}
             apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
             savedCount={savedCount}
-            selectedNotice={selectedNotice}
-            selectedNoticeId={selectedNoticeId}
             onReturnDashboard={() => setActiveRoute("dashboard")}
-            onReturnDiscover={() => setActiveRoute("discover")}
           />
         )}
     </AppShell>

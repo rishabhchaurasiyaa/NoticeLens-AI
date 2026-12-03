@@ -131,7 +131,8 @@ describe("Phase 1.3A DiscoverPage", () => {
     expect(appDetailHandoffHtml).toContain("Notice Details");
     expect(appDetailHandoffHtml).toContain("Autonomous Robotics Design Showcase");
     expect(appDetailHandoffHtml).toContain("sample_ntc_05");
-    expect(appDetailHandoffHtml).toContain("Planned for Phase 1.3B");
+    expect(appDetailHandoffHtml).toContain("Illustrative Sample Preview — Not the Original Document");
+    expect(appDetailHandoffHtml).toContain("Event Overview");
     expect(appDetailHandoffHtml).toContain("Back to Discover");
   });
 });

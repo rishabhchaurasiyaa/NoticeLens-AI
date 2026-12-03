@@ -109,6 +109,20 @@ const MAJOR_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * Formats a byte size cleanly into B, KB, or MB units.
+ */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  const kb = bytes / 1024;
+  if (kb < 1024) {
+    return `${kb.toFixed(1)} KB`;
+  }
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+/**
  * Formats a valid ISO 8601 date or datetime for display without local timezone drift.
  * Unknown or missing dates explicitly return `"Not specified in notice"`.
  */

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { NoticeCategory } from "@noticelens/shared";
 import {
   AlertTriangle,
+  ArrowRight,
   Bookmark,
   Building2,
   Calendar,
@@ -52,6 +53,7 @@ export interface DashboardPageProps {
   savedIds: ReadonlySet<string>;
   onToggleSave: (noticeId: string) => void;
   onNavigate: (route: AppRouteId) => void;
+  onSelectNotice?: (noticeId: string) => void;
   initialPreviewState?: DashboardPreviewState;
   referenceDate?: string;
 }
@@ -62,6 +64,7 @@ export function DashboardPage({
   savedIds,
   onToggleSave,
   onNavigate,
+  onSelectNotice,
   initialPreviewState = "normal",
   referenceDate,
 }: DashboardPageProps) {
@@ -410,6 +413,33 @@ export function DashboardPage({
                           </span>
                         </div>
                       </div>
+
+                      <CardFooter className="mt-4">
+                        <Button
+                          variant={isSaved ? "primary" : "outline"}
+                          size="sm"
+                          leftIcon={
+                            <Bookmark
+                              className={["h-3.5 w-3.5", isSaved ? "fill-current" : ""].join(" ")}
+                              aria-hidden="true"
+                            />
+                          }
+                          aria-pressed={isSaved}
+                          aria-label={isSaved ? `Saved ${extracted.title}` : `Save ${extracted.title}`}
+                          onClick={() => onToggleSave(notice.noticeId)}
+                        >
+                          {isSaved ? "Saved" : "Save"}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                          aria-label={`View details for ${extracted.title}`}
+                          onClick={() => onSelectNotice?.(notice.noticeId)}
+                        >
+                          View Details
+                        </Button>
+                      </CardFooter>
                     </Card>
                   );
                 })}
@@ -578,19 +608,29 @@ export function DashboardPage({
                         </span>
                       </p>
 
-                      <CardFooter className="mt-4">
-                        <span className="text-xs text-navy-ocean tabular-nums">
-                          Deadline:{" "}
-                          <strong className="font-semibold text-navy">
-                            {formatDisplayDate(extracted.registrationDeadline)}
-                          </strong>
-                        </span>
+                      <p className="mt-3 text-xs text-navy-ocean tabular-nums">
+                        Deadline:{" "}
+                        <strong className="font-semibold text-navy">
+                          {formatDisplayDate(extracted.registrationDeadline)}
+                        </strong>
+                      </p>
+
+                      <CardFooter className="mt-3">
                         <Button
                           variant={isSaved ? "primary" : "outline"}
                           size="sm"
                           onClick={() => onToggleSave(notice.noticeId)}
                         >
                           {isSaved ? "Saved" : "Save"}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                          aria-label={`View details for ${extracted.title}`}
+                          onClick={() => onSelectNotice?.(notice.noticeId)}
+                        >
+                          View Details
                         </Button>
                       </CardFooter>
                     </Card>
