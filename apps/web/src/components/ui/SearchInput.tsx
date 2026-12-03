@@ -40,7 +40,8 @@ export function SearchInput({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className={[
-          "block h-10 w-full rounded-lg border pr-9 pl-9 text-sm transition-colors",
+          "block h-10 w-full rounded-lg border pl-9 text-sm transition-colors",
+          value.length > 0 ? "pr-9" : "pr-3",
           isDark
             ? "border-glacier/35 bg-navy-ocean text-ice placeholder:text-muted-ice hover:border-glacier/65 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-lemon"
             : "border-glacier bg-pure-white text-navy placeholder:text-navy-ocean/60 hover:border-navy-ocean/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy",

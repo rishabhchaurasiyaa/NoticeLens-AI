@@ -16,6 +16,7 @@ import { Badge, IconButton, SearchInput } from "../ui";
 export type AppRouteId =
   | "dashboard"
   | "discover"
+  | "notice_detail"
   | "upload"
   | "saved"
   | "deadlines"
@@ -23,7 +24,7 @@ export type AppRouteId =
   | "diagnostics";
 
 interface NavItem {
-  id: Exclude<AppRouteId, "diagnostics">;
+  id: Exclude<AppRouteId, "diagnostics" | "notice_detail">;
   label: string;
   shortLabel: string;
   icon: ReactNode;
@@ -77,7 +78,8 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 const ROUTE_TITLES: Record<AppRouteId, string> = {
   dashboard: "Dashboard",
-  discover: "Discover Notices",
+  discover: "Discover Opportunities",
+  notice_detail: "Notice Details",
   upload: "Upload Notice",
   saved: "Saved Opportunities",
   deadlines: "Deadline Tracker",
@@ -340,8 +342,8 @@ export function AppShell({
       <div className="flex min-h-screen flex-col lg:pl-64">
         {/* Sticky Top Header */}
         <header className="sticky top-0 z-20 border-b border-navy-ocean bg-navy-deep/95 backdrop-blur-xs">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-2.5">
               <IconButton
                 variant="dark"
                 size="sm"
@@ -353,14 +355,14 @@ export function AppShell({
                 <Menu className="h-4.5 w-4.5" aria-hidden="true" />
               </IconButton>
               <div className="min-w-0">
-                <h1 className="whitespace-nowrap text-base font-semibold tracking-tight text-pure-white sm:text-lg">
+                <h1 className="truncate text-base font-semibold tracking-tight text-pure-white sm:text-lg">
                   {ROUTE_TITLES[activeRoute]}
                 </h1>
               </div>
             </div>
 
-            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-              <div className="hidden sm:block sm:w-44 md:w-56 lg:w-64 xl:w-80">
+            <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-2.5">
+              <div className="hidden sm:block sm:w-48 md:w-52 lg:w-64 xl:w-80">
                 <SearchInput
                   id="header-notice-search"
                   surface="dark"

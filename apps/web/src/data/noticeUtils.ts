@@ -8,6 +8,7 @@ import {
   type DeadlineDisplayState,
   type DeadlineRecord,
   type NoticeCategory,
+  type NoticeMode,
 } from "@noticelens/shared";
 import {
   SAMPLE_DEMO_USER_ID,
@@ -15,6 +16,23 @@ import {
   type SampleNoticeItem,
   type SampleStudentProfile,
 } from "./sampleNotices";
+
+export const NOTICE_FILTER_CATEGORIES: readonly { id: "all" | NoticeCategory; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "hackathon", label: "Hackathons" },
+  { id: "internship", label: "Internships" },
+  { id: "workshop", label: "Workshops" },
+  { id: "scholarship", label: "Scholarships" },
+  { id: "competition", label: "Competitions" },
+  { id: "academic", label: "Academic" },
+];
+
+export const NOTICE_MODE_LABELS: Record<NoticeMode, string> = {
+  in_person: "In person",
+  online: "Online",
+  hybrid: "Hybrid",
+  unknown: "Mode unspecified",
+};
 
 export interface SampleDeadlineView {
   readonly record: DeadlineRecord;

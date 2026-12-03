@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { checkBackendConnectivity } from "./api/client";
 import { AppShell, type AppRouteId } from "./components/layout/AppShell";
-import { countSavedNotices, getDefaultSavedNoticeIds, getSampleNotices } from "./data";
+import {
+  countSavedNotices,
+  findSampleNoticeById,
+  getDefaultSavedNoticeIds,
+  getSampleNotices,
+} from "./data";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DiagnosticsPage, type ConnectivityViewState } from "./pages/DiagnosticsPage";
+import { DiscoverPage } from "./pages/DiscoverPage";
 import { PlaceholderSectionPage } from "./pages/PlaceholderSectionPage";
 
 export interface AppProps {
   initialRoute?: AppRouteId;
+  initialSelectedNoticeId?: string | null;
 }
 
-export function App({ initialRoute = "dashboard" }: AppProps) {
+export function App({ initialRoute = "dashboard", initialSelectedNoticeId = null }: AppProps) {
   const [activeRoute, setActiveRoute] = useState<AppRouteId>(initialRoute);
+  const [selectedNoticeId, setSelectedNoticeId] = useState<string | null>(initialSelectedNoticeId);
   const [searchQuery, setSearchQuery] = useState("");
   const [connectivity, setConnectivity] = useState<ConnectivityViewState>({ status: "loading" });
   const [connectivityAttempt, setConnectivityAttempt] = useState(0);
@@ -24,6 +32,15 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
     () => countSavedNotices(sampleNotices, savedIds),
     [sampleNotices, savedIds],
   );
+  const selectedNotice = useMemo(
+    () => (selectedNoticeId ? findSampleNoticeById(sampleNotices, selectedNoticeId) : undefined),
+    [sampleNotices, selectedNoticeId],
+  );
+
+  const openNoticeDetail = useCallback((noticeId: string) => {
+    setSelectedNoticeId(noticeId);
+    setActiveRoute("notice_detail");
+  }, []);
 
   const toggleSave = useCallback((noticeId: string) => {
     setSavedIds((prev) => {
@@ -101,6 +118,17 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
         />
       )}
 
+      {activeRoute === "discover" && (
+        <DiscoverPage
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClearSearch={() => setSearchQuery("")}
+          savedIds={savedIds}
+          onToggleSave={toggleSave}
+          onSelectNotice={openNoticeDetail}
+        />
+      )}
+
       {activeRoute === "diagnostics" && (
         <DiagnosticsPage
           externalState={connectivity}
@@ -108,14 +136,19 @@ export function App({ initialRoute = "dashboard" }: AppProps) {
         />
       )}
 
-      {activeRoute !== "dashboard" && activeRoute !== "diagnostics" && (
-        <PlaceholderSectionPage
-          route={activeRoute}
-          apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
-          savedCount={savedCount}
-          onReturnDashboard={() => setActiveRoute("dashboard")}
-        />
-      )}
+      {activeRoute !== "dashboard" &&
+        activeRoute !== "discover" &&
+        activeRoute !== "diagnostics" && (
+          <PlaceholderSectionPage
+            route={activeRoute}
+            apiConfig={connectivity.status === "connected" ? connectivity.data.config : undefined}
+            savedCount={savedCount}
+            selectedNotice={selectedNotice}
+            selectedNoticeId={selectedNoticeId}
+            onReturnDashboard={() => setActiveRoute("dashboard")}
+            onReturnDiscover={() => setActiveRoute("discover")}
+          />
+        )}
     </AppShell>
   );
 }

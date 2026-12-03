@@ -21,6 +21,7 @@ import {
   CategoryBadge,
   DeadlineStateBadge,
 } from "../components/dashboard/CategoryAndDeadlineBadges";
+import { CategoryFilterBar } from "../components/dashboard/CategoryFilterBar";
 import {
   Badge,
   Button,
@@ -33,6 +34,7 @@ import {
   StatusIndicator,
 } from "../components/ui";
 import {
+  NOTICE_MODE_LABELS,
   SAMPLE_STUDENT_PROFILE,
   calculateDashboardStats,
   formatDisplayDate,
@@ -40,27 +42,9 @@ import {
   querySampleNotices,
   selectRecommendedNotices,
   selectUpcomingDeadlines,
-  type SampleNoticeItem,
 } from "../data";
 
 export type DashboardPreviewState = "normal" | "loading" | "empty" | "error";
-
-const FILTER_CATEGORIES: readonly { id: "all" | NoticeCategory; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "hackathon", label: "Hackathons" },
-  { id: "internship", label: "Internships" },
-  { id: "workshop", label: "Workshops" },
-  { id: "scholarship", label: "Scholarships" },
-  { id: "competition", label: "Competitions" },
-  { id: "academic", label: "Academic" },
-];
-
-const MODE_LABELS: Record<SampleNoticeItem["extracted"]["mode"], string> = {
-  in_person: "In person",
-  online: "Online",
-  hybrid: "Hybrid",
-  unknown: "Mode unspecified",
-};
 
 export interface DashboardPageProps {
   searchQuery: string;
@@ -305,32 +289,10 @@ export function DashboardPage({
               badge={<Badge tone="glacier">Sample Data</Badge>}
             />
 
-            <div
-              className="flex flex-wrap items-center gap-2"
-              role="group"
-              aria-label="Filter notices by category"
-            >
-              {FILTER_CATEGORIES.map((cat) => {
-                const isSelected = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    aria-pressed={isSelected}
-                    className={[
-                      "inline-flex h-9 items-center rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap",
-                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lemon",
-                      isSelected
-                        ? "border-glacier bg-glacier font-semibold text-navy"
-                        : "border-glacier/30 bg-navy-ocean text-ice hover:border-glacier/70 hover:text-pure-white",
-                    ].join(" ")}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
+            <CategoryFilterBar
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+            />
 
             {filteredNotices.length === 0 ? (
               <EmptyState
@@ -444,7 +406,7 @@ export function DashboardPage({
                             <span className="truncate">{extracted.venue ?? "Venue not specified"}</span>
                           </span>
                           <span className="shrink-0 font-medium text-navy">
-                            {MODE_LABELS[extracted.mode]}
+                            {NOTICE_MODE_LABELS[extracted.mode]}
                           </span>
                         </div>
                       </div>

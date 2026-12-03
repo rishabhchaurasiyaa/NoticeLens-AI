@@ -1,28 +1,43 @@
 import type { ApiConfig } from "@noticelens/shared";
-import { ArrowLeft, Bookmark, CalendarClock, Compass, UploadCloud, UserRound } from "lucide-react";
+import {
+  ArrowLeft,
+  Bookmark,
+  CalendarClock,
+  Compass,
+  FileText,
+  UploadCloud,
+  UserRound,
+} from "lucide-react";
+import type { SampleNoticeItem } from "../data";
+import { CategoryBadge } from "../components/dashboard/CategoryAndDeadlineBadges";
 import type { AppRouteId } from "../components/layout/AppShell";
 import { Badge, Button, Card, EmptyState } from "../components/ui";
 
+export type PlaceholderRouteId = Exclude<AppRouteId, "dashboard" | "discover" | "diagnostics">;
+
 export interface PlaceholderSectionPageProps {
-  route: Exclude<AppRouteId, "dashboard" | "diagnostics">;
+  route: PlaceholderRouteId;
   apiConfig?: ApiConfig;
   savedCount: number;
+  selectedNotice?: SampleNoticeItem;
+  selectedNoticeId?: string | null;
   onReturnDashboard: () => void;
+  onReturnDiscover?: () => void;
 }
 
 const SECTION_COPY: Record<
-  Exclude<AppRouteId, "dashboard" | "diagnostics">,
+  PlaceholderRouteId,
   {
     title: string;
     phase: string;
     description: string;
   }
 > = {
-  discover: {
-    title: "Discover Campus Notices",
-    phase: "Planned for Phase 1.2 / Phase 4",
+  notice_detail: {
+    title: "Notice Details Preview",
+    phase: "Planned for Phase 1.3B",
     description:
-      "Full keyword search, category filtering, and notice detail inspection with side-by-side source document previews will be enabled here.",
+      "Full side-by-side notice detail view, source evidence snippets, inline field verification, and grounded Q&A will be enabled here in Phase 1.3B.",
   },
   upload: {
     title: "Upload & Analyze Notice",
@@ -34,7 +49,7 @@ const SECTION_COPY: Record<
     title: "Saved Opportunities",
     phase: "Planned for Phase 4",
     description:
-      "Persistent saved opportunities and action checklists across sessions. Use the Dashboard bookmark buttons to preview local demo saving.",
+      "Persistent saved opportunities and action checklists across sessions. Use Dashboard or Discover bookmark controls to preview local demo saving.",
   },
   deadlines: {
     title: "Deadline Tracker",
@@ -50,10 +65,10 @@ const SECTION_COPY: Record<
   },
 };
 
-function renderIcon(route: Exclude<AppRouteId, "dashboard" | "diagnostics">) {
+function renderIcon(route: PlaceholderRouteId) {
   switch (route) {
-    case "discover":
-      return <Compass className="h-5 w-5" aria-hidden="true" />;
+    case "notice_detail":
+      return <FileText className="h-5 w-5" aria-hidden="true" />;
     case "upload":
       return <UploadCloud className="h-5 w-5" aria-hidden="true" />;
     case "saved":
@@ -69,32 +84,70 @@ export function PlaceholderSectionPage({
   route,
   apiConfig,
   savedCount,
+  selectedNotice,
+  selectedNoticeId,
   onReturnDashboard,
+  onReturnDiscover,
 }: PlaceholderSectionPageProps) {
   const copy = SECTION_COPY[route];
+  const resolvedTitle =
+    route === "notice_detail" && selectedNotice ? selectedNotice.extracted.title : copy.title;
 
   return (
     <div className="space-y-6">
       <Card tone="light">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <Badge tone="glacier">{copy.phase}</Badge>
-          <Badge tone="navy">Phase 1.1 Shell Preview</Badge>
+          <Badge tone="navy">
+            {route === "notice_detail" ? "Phase 1.3A Detail Handoff" : "Shell Preview"}
+          </Badge>
         </div>
 
         <EmptyState
           icon={renderIcon(route)}
-          title={copy.title}
+          title={resolvedTitle}
           description={copy.description}
           action={
-            <Button
-              variant="primary"
-              leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-              onClick={onReturnDashboard}
-            >
-              Back to Dashboard
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {route === "notice_detail" && onReturnDiscover && (
+                <Button
+                  variant="primary"
+                  leftIcon={<Compass className="h-4 w-4" aria-hidden="true" />}
+                  onClick={onReturnDiscover}
+                >
+                  Back to Discover
+                </Button>
+              )}
+              <Button
+                variant={route === "notice_detail" ? "outline" : "primary"}
+                leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                onClick={onReturnDashboard}
+              >
+                Back to Dashboard
+              </Button>
+            </div>
           }
         />
+
+        {route === "notice_detail" && (selectedNotice || selectedNoticeId) && (
+          <div className="mt-5 rounded-lg border border-glacier bg-ice p-4 text-xs text-navy-ocean">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-navy">Selected notice ID:</span>
+              <code className="rounded bg-pure-white px-2 py-0.5 font-mono font-semibold text-navy">
+                {selectedNotice?.noticeId ?? selectedNoticeId}
+              </code>
+              {selectedNotice && <CategoryBadge category={selectedNotice.extracted.category} />}
+              {selectedNotice && <Badge tone="lemon">{selectedNotice.originLabel}</Badge>}
+            </div>
+            {selectedNotice && (
+              <p className="mt-2 leading-relaxed text-navy-ocean">
+                <strong className="font-semibold text-navy">Organizer:</strong>{" "}
+                {selectedNotice.extracted.organizer ?? "Organizer not specified"} —{" "}
+                {selectedNotice.extracted.summary}
+              </p>
+            )}
+          </div>
+        )}
 
         {route === "upload" && apiConfig && (
           <div className="mt-5 rounded-lg border border-glacier bg-ice p-4 text-xs text-navy-ocean">
